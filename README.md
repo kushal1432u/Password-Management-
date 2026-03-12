@@ -65,7 +65,7 @@ Built with **Next.js 14**, **MongoDB**, and **AES-256 encryption**, SecureVault 
 
 | Signup | Login |
 |--------|-------|
-| ![Signup](screnshot/Sign UP.png) | ![Login](screnshot/screencapture-localhost-3000-login-2026-03-12-15_22_44.png) |
+| ![Signup](screnshot/screencapture-localhost-3000-signup-2026-03-12-14_41_54.png) | ![Login](screnshot/screencapture-localhost-3000-login-2026-03-12-15_22_44.png) |
 
 ### Main Dashboard
 
