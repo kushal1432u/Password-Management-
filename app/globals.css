@@ -1,0 +1,88 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --primary: #4f46e5;
+  --secondary: #22c55e;
+  --accent: #f59e0b;
+  --gradient-from: #eef2ff;
+  --gradient-to: #e0e7ff;
+  --bg-base: #f8fafc;
+  --card-bg: rgba(255, 255, 255, 0.7);
+  --card-border: rgba(255, 255, 255, 0.5);
+  --text-primary: #0f172a;
+  --text-secondary: #64748b;
+}
+
+.dark {
+  --gradient-from: #1e1b4b;
+  --gradient-to: #312e81;
+  --bg-base: #0f172a;
+  --card-bg: rgba(30, 41, 59, 0.6);
+  --card-border: rgba(71, 85, 105, 0.4);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+}
+
+* {
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  min-height: 100vh;
+  background: linear-gradient(135deg, var(--gradient-from) 0%, var(--gradient-to) 50%, var(--bg-base) 100%);
+  color: var(--text-primary);
+  transition: background 0.3s ease, color 0.3s ease;
+}
+
+/* Glassmorphism */
+.glass {
+  background: var(--card-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--card-border);
+}
+
+.glass-card {
+  @apply rounded-2xl border border-white/20 bg-white/70 dark:bg-slate-800/70 dark:border-slate-600/30 backdrop-blur-xl shadow-lg;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  @apply bg-transparent rounded-full;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #6366f1;
+  @apply rounded-full;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #818cf8;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #6366f1;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #818cf8;
+}
+
+/* Strength meter */
+.strength-weak { --strength-color: #ef4444; }
+.strength-medium { --strength-color: #f59e0b; }
+.strength-strong { --strength-color: #22c55e; }
+.strength-very-strong { --strength-color: #10b981; }

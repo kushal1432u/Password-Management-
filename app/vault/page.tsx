@@ -1,0 +1,390 @@
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Plus, Search, X, KeyRound } from "lucide-react";
+import { VaultCard, type VaultCardItem } from "@/components/vault/VaultCard";
+import { AddPasswordModal, type VaultEntry } from "@/components/vault/AddPasswordModal";
+import { useAuth } from "@/components/auth/AuthProvider";
+import { generatePassword } from "@/lib/passwordUtils";
+import Link from "next/link";
+
+const STORAGE_KEY = "securevault_data";
+
+const sampleVault: VaultCardItem[] = [
+  { id: "1", websiteName: "Google", websiteUrl: "https://google.com", username: "user@gmail.com", password: "••••••••" },
+  { id: "2", websiteName: "Microsoft", websiteUrl: "https://microsoft.com", username: "user@outlook.com", password: "••••••••" },
+  { id: "3", websiteName: "Facebook", websiteUrl: "https://facebook.com", username: "user@email.com", password: "••••••••" },
+  { id: "4", websiteName: "Netflix", websiteUrl: "https://netflix.com", username: "user@email.com", password: "••••••••" },
+  { id: "5", websiteName: "PayPal", websiteUrl: "https://paypal.com", username: "user@paypal.com", password: "••••••••" },
+  { id: "6", websiteName: "Instagram", websiteUrl: "https://instagram.com", username: "user@email.com", password: "••••••••" },
+];
+
+function loadFromStorage(): VaultCardItem[] {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    }
+  } catch (error) {
+    console.error("Failed to load vault data:", error);
+  }
+  return sampleVault;
+}
+
+function saveToStorage(items: VaultCardItem[]) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  } catch (error) {
+    console.error("Failed to save vault data:", error);
+  }
+}
+
+export default function VaultPage() {
+  const { isAuthenticated, isLoading } = useAuth();
+  const [items, setItems] = useState<VaultCardItem[]>([]);
+  const [search, setSearch] = useState("");
+  const [modalOpen, setModalOpen] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [editingItem, setEditingItem] = useState<VaultCardItem | null>(null);
+  const [isEditOpen, setIsEditOpen] = useState(false);
+
+  useEffect(() => {
+    const loadedItems = loadFromStorage();
+    setItems(loadedItems);
+    setIsLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (isLoaded) {
+      saveToStorage(items);
+    }
+  }, [items, isLoaded]);
+
+  const handleCopy = useCallback((text: string) => {
+    navigator.clipboard.writeText(text);
+  }, []);
+
+  if (isLoading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary-200 border-t-primary-600"></div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <div className="mx-auto max-w-2xl">
+        <div className="glass-card overflow-hidden p-8 text-center">
+          <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
+            Vault
+          </h1>
+          <p className="mt-2 text-slate-600 dark:text-slate-400">
+            Please log in to view and manage your encrypted vault.
+          </p>
+          <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+            <Link
+              href="/login"
+              className="rounded-xl bg-primary-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-primary-500/30 hover:bg-primary-700"
+            >
+              Login
+            </Link>
+            <Link
+              href="/signup"
+              className="rounded-xl border border-slate-200 bg-white/60 px-6 py-2.5 text-sm font-semibold text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Create account
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const filtered = items.filter(
+    (i) =>
+      i.websiteName.toLowerCase().includes(search.toLowerCase()) ||
+      i.username.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const handleSave = (entry: VaultEntry) => {
+    setItems((prev) => [
+      ...prev,
+      {
+        id: String(Date.now()),
+        websiteName: entry.websiteName,
+        websiteUrl: entry.websiteUrl || undefined,
+        username: entry.username,
+        password: entry.password,
+        notes: entry.notes || undefined,
+      },
+    ]);
+  };
+
+  const handleDelete = (id: string) => {
+    setItems((prev) => prev.filter((i) => i.id !== id));
+  };
+
+  const handleEdit = (id: string) => {
+    const item = items.find((i) => i.id === id);
+    if (item) {
+      setEditingItem(item);
+      setIsEditOpen(true);
+    }
+  };
+
+  const handleUpdate = (entry: VaultEntry) => {
+    if (!editingItem) return;
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === editingItem.id
+          ? {
+              ...item,
+              websiteName: entry.websiteName,
+              websiteUrl: entry.websiteUrl || undefined,
+              username: entry.username,
+              password: entry.password,
+              notes: entry.notes || undefined,
+            }
+          : item
+      )
+    );
+    setIsEditOpen(false);
+    setEditingItem(null);
+  };
+
+  const handleCloseEdit = () => {
+    setIsEditOpen(false);
+    setEditingItem(null);
+  };
+
+  return (
+    <div className="space-y-6">
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
+            Vault
+          </h1>
+          <p className="text-slate-600 dark:text-slate-400">
+            Your saved passwords and logins
+          </p>
+        </div>
+        <div className="relative w-full sm:max-w-xs">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            placeholder="Search vault..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full rounded-xl border border-slate-200 bg-slate-50/80 py-2.5 pl-10 pr-4 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-slate-800/80 dark:text-slate-200"
+          />
+        </div>
+      </motion.div>
+
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 0.1 }}
+        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6"
+      >
+        {filtered.map((item, i) => (
+          <VaultCard
+            key={item.id}
+            item={item}
+            onDelete={handleDelete}
+            onCopy={handleCopy}
+            onEdit={handleEdit}
+          />
+        ))}
+      </motion.div>
+
+      {filtered.length === 0 && (
+        <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/50 py-16 text-center dark:border-slate-600 dark:bg-slate-800/30">
+          <p className="text-slate-500 dark:text-slate-400">
+            No passwords match your search, or vault is empty.
+          </p>
+          <button
+            onClick={() => setModalOpen(true)}
+            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-primary-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-700"
+          >
+            <Plus className="h-4 w-4" /> Add password
+          </button>
+        </div>
+      )}
+
+      <motion.button
+        initial={{ scale: 0 }}
+        animate={{ scale: 1 }}
+        transition={{ delay: 0.3, type: "spring", bounce: 0.4 }}
+        onClick={() => setModalOpen(true)}
+        className="fixed bottom-24 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-primary-600 text-white shadow-xl shadow-primary-500/40 transition hover:bg-primary-700 hover:shadow-2xl lg:bottom-8 lg:right-8"
+        aria-label="Add new password"
+      >
+        <Plus className="h-7 w-7" />
+      </motion.button>
+
+      <AddPasswordModal
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        onSave={handleSave}
+      />
+
+      <AnimatePresence>
+        {isEditOpen && editingItem && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+            onClick={handleCloseEdit}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-700 dark:bg-slate-800 max-h-[90vh] overflow-y-auto scrollbar-thin scrollbar-thumb-indigo-500"
+            >
+              <div className="mb-6 flex items-center justify-between">
+                <h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100">
+                  Edit Password
+                </h2>
+                <button
+                  onClick={handleCloseEdit}
+                  className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-300"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <EditForm item={editingItem} onSave={handleUpdate} onCancel={handleCloseEdit} />
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function EditForm({ item, onSave, onCancel }: { item: VaultCardItem; onSave: (entry: VaultEntry) => void; onCancel: () => void }) {
+  const [form, setForm] = useState<VaultEntry>({
+    websiteName: item.websiteName,
+    websiteUrl: item.websiteUrl || "",
+    username: item.username,
+    password: item.password,
+    notes: item.notes || "",
+  });
+
+  const generate = useCallback(() => {
+    setForm((f) => ({
+      ...f,
+      password: generatePassword({
+        length: 16,
+        uppercase: true,
+        lowercase: true,
+        numbers: true,
+        symbols: true,
+      }),
+    }));
+  }, []);
+
+  const handleSubmit = () => {
+    if (!form.websiteName.trim()) return;
+    onSave(form);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-400">
+          Website / Service
+        </label>
+        <input
+          type="text"
+          value={form.websiteName}
+          onChange={(e) => setForm((f) => ({ ...f, websiteName: e.target.value }))}
+          placeholder="e.g. Google"
+          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-slate-800 placeholder-slate-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-slate-700/50 dark:text-slate-200"
+        />
+      </div>
+      <div>
+        <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-400">
+          Website URL (optional)
+        </label>
+        <input
+          type="url"
+          value={form.websiteUrl}
+          onChange={(e) => setForm((f) => ({ ...f, websiteUrl: e.target.value }))}
+          placeholder="https://..."
+          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-slate-800 placeholder-slate-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-slate-700/50 dark:text-slate-200"
+        />
+      </div>
+      <div>
+        <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-400">
+          Username / Email
+        </label>
+        <input
+          type="text"
+          value={form.username}
+          onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))}
+          placeholder="your@email.com"
+          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-slate-800 placeholder-slate-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-slate-700/50 dark:text-slate-200"
+        />
+      </div>
+      <div>
+        <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-400">
+          Password
+        </label>
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={form.password}
+            onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+            placeholder="••••••••"
+            className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 font-mono text-slate-800 placeholder-slate-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-slate-700/50 dark:text-slate-200"
+          />
+          <button
+            onClick={generate}
+            className="flex items-center gap-1.5 rounded-xl bg-primary-100 px-3 py-2.5 text-sm font-medium text-primary-600 transition hover:bg-primary-200 dark:bg-primary-900/50 dark:text-primary-400 dark:hover:bg-primary-800/50"
+            title="Generate password"
+          >
+            <KeyRound className="h-4 w-4" />
+            Generate
+          </button>
+        </div>
+      </div>
+      <div>
+        <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-400">
+          Notes (optional)
+        </label>
+        <textarea
+          value={form.notes}
+          onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+          placeholder="Optional notes..."
+          rows={2}
+          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-slate-800 placeholder-slate-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-slate-700/50 dark:text-slate-200"
+        />
+      </div>
+
+      <div className="mt-6 flex gap-3">
+        <button
+          onClick={onCancel}
+          className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"
+        >
+          Cancel
+        </button>
+        <button
+          onClick={handleSubmit}
+          className="flex-1 rounded-xl bg-primary-600 py-2.5 text-sm font-medium text-white shadow-lg shadow-primary-500/30 transition hover:bg-primary-700"
+        >
+          Save Changes
+        </button>
+      </div>
+    </div>
+  );
+}
