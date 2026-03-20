@@ -3,84 +3,126 @@
 import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Plus, X, FileText, Trash2, ExternalLink } from "lucide-react";
+import { useAuth } from "@/components/auth/AuthProvider";
+import Link from "next/link";
 
 type SecureNote = {
   id: string;
   title: string;
   content: string;
-  tags: string[];
-  createdAt: Date;
+  createdAt: string;
+  updatedAt: string;
 };
 
-const STORAGE_KEY = "securevault_notes";
-
-function loadNotesFromStorage(): SecureNote[] {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      if (Array.isArray(parsed)) {
-        return parsed.map((note: SecureNote) => ({
-          ...note,
-          createdAt: new Date(note.createdAt),
-        }));
-      }
-    }
-  } catch (error) {
-    console.error("Failed to load notes:", error);
-  }
-  return [];
-}
-
-function saveNotesToStorage(notes: SecureNote[]) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
-  } catch (error) {
-    console.error("Failed to save notes:", error);
-  }
-}
-
 export default function SecureNotesPage() {
+  const { isAuthenticated, isLoading } = useAuth();
   const [notes, setNotes] = useState<SecureNote[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedNote, setSelectedNote] = useState<SecureNote | null>(null);
-  const [form, setForm] = useState({ title: "", content: "", tags: "" });
+  const [form, setForm] = useState({ title: "", content: "" });
   const [isLoaded, setIsLoaded] = useState(false);
 
-  useEffect(() => {
-    const loadedNotes = loadNotesFromStorage();
-    setNotes(loadedNotes);
-    setIsLoaded(true);
+  const fetchNotes = useCallback(async () => {
+    try {
+      const token = localStorage.getItem("token");
+      const res = await fetch("/api/notes", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setNotes(data);
+      }
+    } catch (error) {
+      console.error("Failed to fetch notes:", error);
+    }
   }, []);
 
   useEffect(() => {
-    if (isLoaded) {
-      saveNotesToStorage(notes);
+    if (isAuthenticated) {
+      fetchNotes();
+      setIsLoaded(true);
     }
-  }, [notes, isLoaded]);
+  }, [isAuthenticated, fetchNotes]);
 
-  const handleSave = () => {
-    if (!form.title.trim()) return;
-    const newNote: SecureNote = {
-      id: String(Date.now()),
-      title: form.title,
-      content: form.content,
-      tags: form.tags.split(",").map((t) => t.trim()).filter(Boolean),
-      createdAt: new Date(),
-    };
-    setNotes((prev) => [newNote, ...prev]);
-    setForm({ title: "", content: "", tags: "" });
-    setModalOpen(false);
+  const handleSave = async () => {
+    if (!form.title.trim() || !form.content.trim()) return;
+    try {
+      const token = localStorage.getItem("token");
+      const res = await fetch("/api/notes", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(form),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setNotes((prev) => [data, ...prev]);
+        setForm({ title: "", content: "" });
+        setModalOpen(false);
+      }
+    } catch (error) {
+      console.error("Failed to save note:", error);
+    }
   };
 
-  const handleDelete = (id: string) => {
-    setNotes((prev) => prev.filter((n) => n.id !== id));
+  const handleDelete = async (id: string) => {
+    try {
+      const token = localStorage.getItem("token");
+      const res = await fetch(`/api/notes/${id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        setNotes((prev) => prev.filter((n) => n.id !== id));
+      }
+    } catch (error) {
+      console.error("Failed to delete note:", error);
+    }
   };
 
   const handleClose = () => {
-    setForm({ title: "", content: "", tags: "" });
+    setForm({ title: "", content: "" });
     setModalOpen(false);
   };
+
+  if (isLoading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary-200 border-t-primary-600"></div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <div className="mx-auto max-w-2xl">
+        <div className="glass-card overflow-hidden p-8 text-center">
+          <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
+            Secure Notes
+          </h1>
+          <p className="mt-2 text-slate-600 dark:text-slate-400">
+            Please log in to view and manage your secure notes.
+          </p>
+          <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+            <Link
+              href="/login"
+              className="rounded-xl bg-primary-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-primary-500/30 hover:bg-primary-700"
+            >
+              Login
+            </Link>
+            <Link
+              href="/signup"
+              className="rounded-xl border border-slate-200 bg-white/60 px-6 py-2.5 text-sm font-semibold text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Create account
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <motion.div
@@ -139,7 +181,7 @@ export default function SecureNotesPage() {
                       {note.title}
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {note.createdAt.toLocaleDateString()}
+                      {new Date(note.createdAt).toLocaleDateString()}
                     </p>
                   </div>
                 </div>
@@ -147,18 +189,6 @@ export default function SecureNotesPage() {
               <p className="mt-3 line-clamp-3 text-sm text-slate-600 dark:text-slate-400">
                 {note.content || "No content"}
               </p>
-              {note.tags.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-1">
-                  {note.tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600 dark:bg-slate-700 dark:text-slate-300"
-                    >
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              )}
               <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-700">
                 <button
                   onClick={() => setSelectedNote(note)}
@@ -230,18 +260,6 @@ export default function SecureNotesPage() {
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-slate-800 placeholder-slate-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-slate-700/50 dark:text-slate-200 resize-none"
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-400">
-                    Tags (optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={form.tags}
-                    onChange={(e) => setForm((f) => ({ ...f, tags: e.target.value }))}
-                    placeholder="e.g. server, work, important"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-slate-800 placeholder-slate-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-slate-700/50 dark:text-slate-200"
-                  />
-                </div>
               </div>
 
               <div className="mt-6 flex gap-3">
@@ -287,22 +305,12 @@ export default function SecureNotesPage() {
                   <X className="h-5 w-5" />
                 </button>
               </div>
-              <div className="mb-4 flex flex-wrap gap-1">
-                {selectedNote.tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="rounded-full bg-slate-700 px-2 py-0.5 text-xs text-slate-300"
-                  >
-                    {tag}
-                  </span>
-                ))}
-              </div>
               <p className="whitespace-pre-line text-slate-300">
                 {selectedNote.content || "No content"}
               </p>
               <div className="mt-4 flex items-center justify-between border-t border-slate-700 pt-4">
                 <p className="text-xs text-slate-500">
-                  Created: {selectedNote.createdAt.toLocaleDateString()}
+                  Created: {new Date(selectedNote.createdAt).toLocaleDateString()}
                 </p>
                 <button
                   onClick={() => setSelectedNote(null)}

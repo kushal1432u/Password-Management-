@@ -4,44 +4,15 @@ import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Plus, Search, X, KeyRound } from "lucide-react";
 import { VaultCard, type VaultCardItem } from "@/components/vault/VaultCard";
-import { AddPasswordModal, type VaultEntry } from "@/components/vault/AddPasswordModal";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { generatePassword } from "@/lib/passwordUtils";
 import Link from "next/link";
 
-const STORAGE_KEY = "securevault_data";
-
-const sampleVault: VaultCardItem[] = [
-  { id: "1", websiteName: "Google", websiteUrl: "https://google.com", username: "user@gmail.com", password: "••••••••" },
-  { id: "2", websiteName: "Microsoft", websiteUrl: "https://microsoft.com", username: "user@outlook.com", password: "••••••••" },
-  { id: "3", websiteName: "Facebook", websiteUrl: "https://facebook.com", username: "user@email.com", password: "••••••••" },
-  { id: "4", websiteName: "Netflix", websiteUrl: "https://netflix.com", username: "user@email.com", password: "••••••••" },
-  { id: "5", websiteName: "PayPal", websiteUrl: "https://paypal.com", username: "user@paypal.com", password: "••••••••" },
-  { id: "6", websiteName: "Instagram", websiteUrl: "https://instagram.com", username: "user@email.com", password: "••••••••" },
-];
-
-function loadFromStorage(): VaultCardItem[] {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
-      }
-    }
-  } catch (error) {
-    console.error("Failed to load vault data:", error);
-  }
-  return sampleVault;
-}
-
-function saveToStorage(items: VaultCardItem[]) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-  } catch (error) {
-    console.error("Failed to save vault data:", error);
-  }
-}
+type VaultEntry = {
+  title: string;
+  username: string;
+  password: string;
+};
 
 export default function VaultPage() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -52,17 +23,27 @@ export default function VaultPage() {
   const [editingItem, setEditingItem] = useState<VaultCardItem | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
 
-  useEffect(() => {
-    const loadedItems = loadFromStorage();
-    setItems(loadedItems);
-    setIsLoaded(true);
+  const fetchVault = useCallback(async () => {
+    try {
+      const token = localStorage.getItem("token");
+      const res = await fetch("/api/vault", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setItems(data);
+      }
+    } catch (error) {
+      console.error("Failed to fetch vault:", error);
+    }
   }, []);
 
   useEffect(() => {
-    if (isLoaded) {
-      saveToStorage(items);
+    if (isAuthenticated) {
+      fetchVault();
+      setIsLoaded(true);
     }
-  }, [items, isLoaded]);
+  }, [isAuthenticated, fetchVault]);
 
   const handleCopy = useCallback((text: string) => {
     navigator.clipboard.writeText(text);
@@ -107,26 +88,44 @@ export default function VaultPage() {
 
   const filtered = items.filter(
     (i) =>
-      i.websiteName.toLowerCase().includes(search.toLowerCase()) ||
+      i.title.toLowerCase().includes(search.toLowerCase()) ||
       i.username.toLowerCase().includes(search.toLowerCase())
   );
 
-  const handleSave = (entry: VaultEntry) => {
-    setItems((prev) => [
-      ...prev,
-      {
-        id: String(Date.now()),
-        websiteName: entry.websiteName,
-        websiteUrl: entry.websiteUrl || undefined,
-        username: entry.username,
-        password: entry.password,
-        notes: entry.notes || undefined,
-      },
-    ]);
+  const handleSave = async (entry: VaultEntry) => {
+    try {
+      const token = localStorage.getItem("token");
+      const res = await fetch("/api/vault", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(entry),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setItems((prev) => [{ ...data, websiteName: data.title }, ...prev]);
+        setModalOpen(false);
+      }
+    } catch (error) {
+      console.error("Failed to save vault item:", error);
+    }
   };
 
-  const handleDelete = (id: string) => {
-    setItems((prev) => prev.filter((i) => i.id !== id));
+  const handleDelete = async (id: string) => {
+    try {
+      const token = localStorage.getItem("token");
+      const res = await fetch(`/api/vault/${id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        setItems((prev) => prev.filter((i) => i.id !== id));
+      }
+    } catch (error) {
+      console.error("Failed to delete vault item:", error);
+    }
   };
 
   const handleEdit = (id: string) => {
@@ -137,24 +136,33 @@ export default function VaultPage() {
     }
   };
 
-  const handleUpdate = (entry: VaultEntry) => {
+  const handleUpdate = async (entry: VaultEntry) => {
     if (!editingItem) return;
-    setItems((prev) =>
-      prev.map((item) =>
-        item.id === editingItem.id
-          ? {
-              ...item,
-              websiteName: entry.websiteName,
-              websiteUrl: entry.websiteUrl || undefined,
-              username: entry.username,
-              password: entry.password,
-              notes: entry.notes || undefined,
-            }
-          : item
-      )
-    );
-    setIsEditOpen(false);
-    setEditingItem(null);
+    try {
+      const token = localStorage.getItem("token");
+      const res = await fetch(`/api/vault/${editingItem.id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(entry),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setItems((prev) =>
+          prev.map((item) =>
+            item.id === editingItem.id
+              ? { ...item, title: data.title, username: data.username, password: data.password }
+              : item
+          )
+        );
+        setIsEditOpen(false);
+        setEditingItem(null);
+      }
+    } catch (error) {
+      console.error("Failed to update vault item:", error);
+    }
   };
 
   const handleCloseEdit = () => {
@@ -195,7 +203,7 @@ export default function VaultPage() {
         transition={{ delay: 0.1 }}
         className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6"
       >
-        {filtered.map((item, i) => (
+        {filtered.map((item) => (
           <VaultCard
             key={item.id}
             item={item}
@@ -231,11 +239,35 @@ export default function VaultPage() {
         <Plus className="h-7 w-7" />
       </motion.button>
 
-      <AddPasswordModal
-        isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
-        onSave={handleSave}
-      />
+      <AnimatePresence>
+        {modalOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+            onClick={() => setModalOpen(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-700 dark:bg-slate-800 max-h-[90vh] overflow-y-auto scrollbar-thin scrollbar-thumb-indigo-500"
+            >
+              <div className="mb-6 flex items-center justify-between">
+                <h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100">
+                  Add Password
+                </h2>
+                <button
+                  onClick={() => setModalOpen(false)}
+                  className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-300"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <AddForm onSave={handleSave} onCancel={() => setModalOpen(false)} />
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {isEditOpen && editingItem && (
@@ -261,7 +293,6 @@ export default function VaultPage() {
                   <X className="h-5 w-5" />
                 </button>
               </div>
-
               <EditForm item={editingItem} onSave={handleUpdate} onCancel={handleCloseEdit} />
             </motion.div>
           </div>
@@ -271,13 +302,11 @@ export default function VaultPage() {
   );
 }
 
-function EditForm({ item, onSave, onCancel }: { item: VaultCardItem; onSave: (entry: VaultEntry) => void; onCancel: () => void }) {
+function AddForm({ onSave, onCancel }: { onSave: (entry: VaultEntry) => void; onCancel: () => void }) {
   const [form, setForm] = useState<VaultEntry>({
-    websiteName: item.websiteName,
-    websiteUrl: item.websiteUrl || "",
-    username: item.username,
-    password: item.password,
-    notes: item.notes || "",
+    title: "",
+    username: "",
+    password: "",
   });
 
   const generate = useCallback(() => {
@@ -294,7 +323,7 @@ function EditForm({ item, onSave, onCancel }: { item: VaultCardItem; onSave: (en
   }, []);
 
   const handleSubmit = () => {
-    if (!form.websiteName.trim()) return;
+    if (!form.title.trim() || !form.username.trim() || !form.password.trim()) return;
     onSave(form);
   };
 
@@ -302,25 +331,13 @@ function EditForm({ item, onSave, onCancel }: { item: VaultCardItem; onSave: (en
     <div className="space-y-4">
       <div>
         <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-400">
-          Website / Service
+          Title
         </label>
         <input
           type="text"
-          value={form.websiteName}
-          onChange={(e) => setForm((f) => ({ ...f, websiteName: e.target.value }))}
-          placeholder="e.g. Google"
-          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-slate-800 placeholder-slate-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-slate-700/50 dark:text-slate-200"
-        />
-      </div>
-      <div>
-        <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-400">
-          Website URL (optional)
-        </label>
-        <input
-          type="url"
-          value={form.websiteUrl}
-          onChange={(e) => setForm((f) => ({ ...f, websiteUrl: e.target.value }))}
-          placeholder="https://..."
+          value={form.title}
+          onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+          placeholder="e.g. Google, Facebook"
           className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-slate-800 placeholder-slate-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-slate-700/50 dark:text-slate-200"
         />
       </div>
@@ -358,19 +375,97 @@ function EditForm({ item, onSave, onCancel }: { item: VaultCardItem; onSave: (en
           </button>
         </div>
       </div>
+      <div className="mt-6 flex gap-3">
+        <button
+          onClick={onCancel}
+          className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"
+        >
+          Cancel
+        </button>
+        <button
+          onClick={handleSubmit}
+          className="flex-1 rounded-xl bg-primary-600 py-2.5 text-sm font-medium text-white shadow-lg shadow-primary-500/30 transition hover:bg-primary-700"
+        >
+          Save
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function EditForm({ item, onSave, onCancel }: { item: VaultCardItem; onSave: (entry: VaultEntry) => void; onCancel: () => void }) {
+  const [form, setForm] = useState<VaultEntry>({
+    title: item.title,
+    username: item.username,
+    password: item.password,
+  });
+
+  const generate = useCallback(() => {
+    setForm((f) => ({
+      ...f,
+      password: generatePassword({
+        length: 16,
+        uppercase: true,
+        lowercase: true,
+        numbers: true,
+        symbols: true,
+      }),
+    }));
+  }, []);
+
+  const handleSubmit = () => {
+    if (!form.title.trim()) return;
+    onSave(form);
+  };
+
+  return (
+    <div className="space-y-4">
       <div>
         <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-400">
-          Notes (optional)
+          Title
         </label>
-        <textarea
-          value={form.notes}
-          onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
-          placeholder="Optional notes..."
-          rows={2}
+        <input
+          type="text"
+          value={form.title}
+          onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+          placeholder="e.g. Google"
           className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-slate-800 placeholder-slate-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-slate-700/50 dark:text-slate-200"
         />
       </div>
-
+      <div>
+        <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-400">
+          Username / Email
+        </label>
+        <input
+          type="text"
+          value={form.username}
+          onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))}
+          placeholder="your@email.com"
+          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-slate-800 placeholder-slate-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-slate-700/50 dark:text-slate-200"
+        />
+      </div>
+      <div>
+        <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-400">
+          Password
+        </label>
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={form.password}
+            onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+            placeholder="••••••••"
+            className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 font-mono text-slate-800 placeholder-slate-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-slate-700/50 dark:text-slate-200"
+          />
+          <button
+            onClick={generate}
+            className="flex items-center gap-1.5 rounded-xl bg-primary-100 px-3 py-2.5 text-sm font-medium text-primary-600 transition hover:bg-primary-200 dark:bg-primary-900/50 dark:text-primary-400 dark:hover:bg-primary-800/50"
+            title="Generate password"
+          >
+            <KeyRound className="h-4 w-4" />
+            Generate
+          </button>
+        </div>
+      </div>
       <div className="mt-6 flex gap-3">
         <button
           onClick={onCancel}

@@ -2,16 +2,13 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Copy, Eye, EyeOff, Pencil, Trash2, ExternalLink } from "lucide-react";
-import { Favicon } from "@/components/vault/Favicon";
+import { Copy, Eye, EyeOff, Pencil, Trash2 } from "lucide-react";
 
 export type VaultCardItem = {
   id: string;
-  websiteName: string;
-  websiteUrl?: string;
+  title: string;
   username: string;
   password: string;
-  notes?: string;
 };
 
 type Props = {
@@ -24,7 +21,7 @@ type Props = {
 
 export function VaultCard({ item, onEdit, onDelete, onCopy, onView }: Props) {
   const [reveal, setReveal] = useState(false);
-  const initial = item.websiteName.charAt(0).toUpperCase();
+  const initial = item.title.charAt(0).toUpperCase();
 
   const copyPassword = () => {
     onCopy?.(item.password);
@@ -46,11 +43,11 @@ export function VaultCard({ item, onEdit, onDelete, onCopy, onView }: Props) {
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-4">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary-500 to-primary-700 text-lg font-bold text-white shadow-lg shadow-primary-500/30">
-            <Favicon websiteUrl={item.websiteUrl} websiteName={item.websiteName} size={36} />
+            {initial}
           </div>
           <div className="min-w-0 flex-1">
             <h3 className="truncate font-semibold text-slate-800 dark:text-slate-100">
-              {item.websiteName}
+              {item.title}
             </h3>
             <p className="truncate text-sm text-slate-500 dark:text-slate-400">
               {item.username}
@@ -75,17 +72,6 @@ export function VaultCard({ item, onEdit, onDelete, onCopy, onView }: Props) {
           >
             <Copy className="h-4 w-4" />
           </button>
-          {item.websiteUrl && (
-            <a
-              href={item.websiteUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-300"
-              title="Open website"
-            >
-              <ExternalLink className="h-4 w-4" />
-            </a>
-          )}
           <button
             onClick={() => onEdit?.(item.id)}
             className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-300"

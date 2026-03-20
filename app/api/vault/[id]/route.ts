@@ -25,11 +25,9 @@ export async function GET(
     }
     return NextResponse.json({
       id: item._id.toString(),
-      websiteName: item.websiteName,
-      websiteUrl: item.websiteUrl,
+      title: item.title,
       username: item.username,
       password: decryptPassword(item.passwordEncrypted),
-      notes: item.notes,
     });
   } catch (e) {
     console.error(e);
@@ -55,23 +53,25 @@ export async function PUT(
   try {
     await connectDB();
     const body = await req.json();
-    const item = await VaultItem.findOne({ _id: id, userId });
+    const { title, username, password } = body;
+    const updateData: Record<string, unknown> = {};
+    if (title != null) updateData.title = title;
+    if (username != null) updateData.username = username;
+    if (password != null) updateData.passwordEncrypted = encryptPassword(password);
+    
+    const item = await VaultItem.findOneAndUpdate(
+      { _id: id, userId },
+      updateData,
+      { new: true }
+    );
     if (!item) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
-    if (body.websiteName != null) item.websiteName = body.websiteName;
-    if (body.websiteUrl != null) item.websiteUrl = body.websiteUrl;
-    if (body.username != null) item.username = body.username;
-    if (body.password != null) item.passwordEncrypted = encryptPassword(body.password);
-    if (body.notes != null) item.notes = body.notes;
-    await item.save();
     return NextResponse.json({
       id: item._id.toString(),
-      websiteName: item.websiteName,
-      websiteUrl: item.websiteUrl,
+      title: item.title,
       username: item.username,
-      password: body.password != null ? body.password : decryptPassword(item.passwordEncrypted),
-      notes: item.notes,
+      password: password != null ? password : decryptPassword(item.passwordEncrypted),
     });
   } catch (e) {
     console.error(e);

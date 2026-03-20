@@ -14,11 +14,9 @@ export async function GET(req: NextRequest) {
     const items = await VaultItem.find({ userId }).sort({ updatedAt: -1 });
     const decrypted = items.map((item) => ({
       id: item._id.toString(),
-      websiteName: item.websiteName,
-      websiteUrl: item.websiteUrl,
+      title: item.title,
       username: item.username,
       password: decryptPassword(item.passwordEncrypted),
-      notes: item.notes,
     }));
     return NextResponse.json(decrypted);
   } catch (e) {
@@ -38,29 +36,25 @@ export async function POST(req: NextRequest) {
   try {
     await connectDB();
     const body = await req.json();
-    const { websiteName, websiteUrl, username, password, notes } = body;
-    if (!websiteName || !username || !password) {
+    const { title, username, password } = body;
+    if (!title || !username || !password) {
       return NextResponse.json(
-        { error: "websiteName, username, and password required" },
+        { error: "title, username, and password are required" },
         { status: 400 }
       );
     }
     const passwordEncrypted = encryptPassword(password);
     const item = await VaultItem.create({
       userId,
-      websiteName,
-      websiteUrl: websiteUrl || undefined,
+      title,
       username,
       passwordEncrypted,
-      notes: notes || undefined,
     });
     return NextResponse.json({
       id: item._id.toString(),
-      websiteName: item.websiteName,
-      websiteUrl: item.websiteUrl,
+      title: item.title,
       username: item.username,
       password,
-      notes: item.notes,
     });
   } catch (e) {
     console.error(e);
