@@ -10,14 +10,20 @@ export async function GET(req: NextRequest) {
   }
   try {
     await connectDB();
-    const notes = await Note.find({ userId }).sort({ updatedAt: -1 });
-    const decrypted = notes.map((note) => ({
+    const notes = await Note.find({ userId })
+      .sort({ updatedAt: -1 })
+      .limit(100)
+      .lean()
+      .exec();
+    
+    const decrypted = notes.map((note: any) => ({
       id: note._id.toString(),
       title: note.title,
       content: note.content,
       createdAt: note.createdAt,
       updatedAt: note.updatedAt,
     }));
+    
     return NextResponse.json(decrypted);
   } catch (e) {
     console.error(e);

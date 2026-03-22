@@ -27,10 +27,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <>
       <Sidebar />
-      <div className="ml-64 flex flex-col min-h-screen overflow-hidden">
-        <header className="sticky top-0 z-10">
-          <Navbar />
-        </header>
+      <div className="ml-64 flex flex-col min-h-screen">
+        <Navbar />
         {isLoading ? (
           <main className="flex-1 flex items-center justify-center">
             <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary-200 border-t-primary-600"></div>

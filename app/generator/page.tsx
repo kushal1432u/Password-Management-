@@ -1,11 +1,15 @@
 "use client";
 
 import { useState, useCallback, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { KeyRound, Copy, RefreshCw, Check } from "lucide-react";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { generatePassword } from "@/lib/passwordUtils";
 
 export default function GeneratorPage() {
+  const router = useRouter();
+  const { isAuthenticated, isLoading } = useAuth();
   const [length, setLength] = useState(16);
   const [uppercase, setUppercase] = useState(true);
   const [lowercase, setLowercase] = useState(true);
@@ -13,6 +17,13 @@ export default function GeneratorPage() {
   const [symbols, setSymbols] = useState(true);
   const [password, setPassword] = useState("");
   const [copied, setCopied] = useState(false);
+
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      router.replace("/login");
+    }
+  }, [isAuthenticated, isLoading, router]);
 
   const generate = useCallback(() => {
     setPassword(

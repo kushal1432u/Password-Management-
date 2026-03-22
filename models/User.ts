@@ -5,6 +5,7 @@ export interface IUser {
   _id: mongoose.Types.ObjectId;
   email: string;
   passwordHash: string;
+  masterCode?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -13,6 +14,7 @@ const UserSchema = new mongoose.Schema<IUser>(
   {
     email: { type: String, required: true, unique: true, trim: true, lowercase: true },
     passwordHash: { type: String, required: true },
+    masterCode: { type: String },
   },
   { timestamps: true }
 );

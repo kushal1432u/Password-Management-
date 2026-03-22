@@ -19,7 +19,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${inter.className} min-h-screen overflow-hidden`}>
+      <body className={`${inter.className} min-h-screen`}>
         <ThemeProvider>
           <AuthProvider>
             <AppShell>{children}</AppShell>

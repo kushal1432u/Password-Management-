@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Plus, X, FileText, Trash2, ExternalLink } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -15,18 +16,29 @@ type SecureNote = {
 };
 
 export default function SecureNotesPage() {
+  const router = useRouter();
   const { isAuthenticated, isLoading } = useAuth();
   const [notes, setNotes] = useState<SecureNote[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedNote, setSelectedNote] = useState<SecureNote | null>(null);
   const [form, setForm] = useState({ title: "", content: "" });
   const [isLoaded, setIsLoaded] = useState(false);
+  const [loadingData, setLoadingData] = useState(true); // Separate loading state for notes data
+
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      router.replace("/login");
+    }
+  }, [isAuthenticated, isLoading, router]);
 
   const fetchNotes = useCallback(async () => {
+    setLoadingData(true);
     try {
-      const token = localStorage.getItem("token");
+      const token = localStorage.getItem("securevault_token");
       const res = await fetch("/api/notes", {
         headers: { Authorization: `Bearer ${token}` },
+        priority: "high" as RequestInit["priority"],
       });
       if (res.ok) {
         const data = await res.json();
@@ -34,20 +46,22 @@ export default function SecureNotesPage() {
       }
     } catch (error) {
       console.error("Failed to fetch notes:", error);
+    } finally {
+      setLoadingData(false);
     }
   }, []);
 
   useEffect(() => {
-    if (isAuthenticated) {
+    if (isAuthenticated && !isLoading) {
       fetchNotes();
       setIsLoaded(true);
     }
-  }, [isAuthenticated, fetchNotes]);
+  }, [isAuthenticated, isLoading, fetchNotes]);
 
   const handleSave = async () => {
     if (!form.title.trim() || !form.content.trim()) return;
     try {
-      const token = localStorage.getItem("token");
+      const token = localStorage.getItem("securevault_token");
       const res = await fetch("/api/notes", {
         method: "POST",
         headers: {
@@ -69,7 +83,7 @@ export default function SecureNotesPage() {
 
   const handleDelete = async (id: string) => {
     try {
-      const token = localStorage.getItem("token");
+      const token = localStorage.getItem("securevault_token");
       const res = await fetch(`/api/notes/${id}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
@@ -86,6 +100,23 @@ export default function SecureNotesPage() {
     setForm({ title: "", content: "" });
     setModalOpen(false);
   };
+
+  // Skeleton Loader Component for Notes
+  const NoteSkeletonLoader = () => (
+    <div className="rounded-xl border border-slate-200 bg-white p-5 animate-pulse dark:border-slate-700 dark:bg-slate-800/60">
+      <div className="flex items-start gap-2">
+        <div className="h-10 w-10 rounded-lg bg-slate-200 dark:bg-slate-700"></div>
+        <div className="flex-1 space-y-2">
+          <div className="h-4 w-2/3 rounded bg-slate-200 dark:bg-slate-700"></div>
+          <div className="h-3 w-1/3 rounded bg-slate-200 dark:bg-slate-700"></div>
+        </div>
+      </div>
+      <div className="mt-3 space-y-2">
+        <div className="h-3 w-full rounded bg-slate-200 dark:bg-slate-700"></div>
+        <div className="h-3 w-5/6 rounded bg-slate-200 dark:bg-slate-700"></div>
+      </div>
+    </div>
+  );
 
   if (isLoading) {
     return (
@@ -148,7 +179,13 @@ export default function SecureNotesPage() {
         </button>
       </div>
 
-      {notes.length === 0 ? (
+      {loadingData ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 pb-24">
+          <NoteSkeletonLoader />
+          <NoteSkeletonLoader />
+          <NoteSkeletonLoader />
+        </div>
+      ) : notes.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/50 py-16 text-center dark:border-slate-600 dark:bg-slate-800/30">
           <FileText className="mx-auto h-12 w-12 text-slate-300 dark:text-slate-600" />
           <p className="mt-4 text-slate-500 dark:text-slate-400">

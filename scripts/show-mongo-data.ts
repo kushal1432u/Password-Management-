@@ -38,6 +38,9 @@ async function showAllData() {
         console.log(`  _id: ${user._id}`);
         console.log(`  email: ${user.email}`);
         console.log(`  passwordHash: ${user.passwordHash}`);
+        console.log(`  masterCode: ${user.masterCode}`);
+        console.log(`  masterCode type: ${typeof user.masterCode}`);
+        console.log(`  masterCode length: ${user.masterCode?.length || 'N/A'}`);
         console.log(`  createdAt: ${user.createdAt}`);
         console.log(`  updatedAt: ${user.updatedAt}`);
       });

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, X, CreditCard, Trash2, Copy, Eye, EyeOff, Pencil } from "lucide-react";
+import { Plus, X, CreditCard, Trash2, Copy, Eye, EyeOff, Pencil, Lock } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import Link from "next/link";
 
@@ -23,11 +24,20 @@ function maskCardNumber(number: string): string {
 }
 
 export default function PaymentCardsPage() {
+  const router = useRouter();
   const { isAuthenticated, isLoading } = useAuth();
   const [cards, setCards] = useState<PaymentCard[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [loadingData, setLoadingData] = useState(true); // Separate loading state for cards data
   const [revealedCards, setRevealedCards] = useState<Set<string>>(new Set());
+
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      router.replace("/login");
+    }
+  }, [isAuthenticated, isLoading, router]);
   const [form, setForm] = useState({
     cardHolder: "",
     cardNumber: "",
@@ -35,12 +45,20 @@ export default function PaymentCardsPage() {
     cvv: "",
   });
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [masterKeyModalOpen, setMasterKeyModalOpen] = useState(false);
+  const [masterKeyInput, setMasterKeyInput] = useState("");
+  const [masterKeyError, setMasterKeyError] = useState("");
+  const [pendingCardId, setPendingCardId] = useState<string | null>(null);
+  const [masterKeyVerified, setMasterKeyVerified] = useState(false);
+  const [showMasterCode, setShowMasterCode] = useState(false);
 
   const fetchCards = useCallback(async () => {
+    setLoadingData(true);
     try {
-      const token = localStorage.getItem("token");
+      const token = localStorage.getItem("securevault_token");
       const res = await fetch("/api/cards", {
         headers: { Authorization: `Bearer ${token}` },
+        priority: "high" as RequestInit["priority"],
       });
       if (res.ok) {
         const data = await res.json();
@@ -48,18 +66,27 @@ export default function PaymentCardsPage() {
       }
     } catch (error) {
       console.error("Failed to fetch cards:", error);
+    } finally {
+      setLoadingData(false);
     }
   }, []);
 
   useEffect(() => {
-    if (isAuthenticated) {
+    if (isAuthenticated && !isLoading) {
       fetchCards();
       setIsLoaded(true);
     }
-  }, [isAuthenticated, fetchCards]);
+  }, [isAuthenticated, isLoading, fetchCards]);
 
   const handleRevealCard = (cardId: string) => {
-    setRevealedCards((prev) => new Set(prev).add(cardId));
+    if (!masterKeyVerified) {
+      setPendingCardId(cardId);
+      setMasterKeyModalOpen(true);
+      setMasterKeyError("");
+      setMasterKeyInput("");
+    } else {
+      setRevealedCards((prev) => new Set(prev).add(cardId));
+    }
   };
 
   const handleHideCard = (cardId: string) => {
@@ -70,12 +97,52 @@ export default function PaymentCardsPage() {
     });
   };
 
+  const handleVerifyMasterKey = async () => {
+    if (!masterKeyInput.trim()) {
+      setMasterKeyError("Master code is required");
+      return;
+    }
+
+    console.log("Verifying master code:", masterKeyInput, "Length:", masterKeyInput.length);
+
+    try {
+      const token = localStorage.getItem("securevault_token");
+      const res = await fetch("/api/vault/verify-master-key", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ masterKey: masterKeyInput }),
+      });
+
+      console.log("Verify response status:", res.status);
+
+      if (res.ok) {
+        setMasterKeyVerified(true);
+        setMasterKeyModalOpen(false);
+        if (pendingCardId) {
+          setRevealedCards((prev) => new Set(prev).add(pendingCardId));
+          setPendingCardId(null);
+        }
+        setMasterKeyInput("");
+      } else {
+        const errorData = await res.json();
+        console.log("Error response:", errorData);
+        setMasterKeyError(errorData.error || "Invalid master code. Please try again.");
+      }
+    } catch (error) {
+      setMasterKeyError("Failed to verify master code");
+      console.error("Failed to verify master key:", error);
+    }
+  };
+
   const handleSave = async () => {
     const f = form;
     if (!f.cardHolder.trim() || !f.cardNumber.trim() || !f.expiry.trim() || !f.cvv.trim()) return;
 
     try {
-      const token = localStorage.getItem("token");
+      const token = localStorage.getItem("securevault_token");
       const res = await fetch("/api/cards", {
         method: "POST",
         headers: {
@@ -108,7 +175,7 @@ export default function PaymentCardsPage() {
 
   const handleDelete = async (id: string) => {
     try {
-      const token = localStorage.getItem("token");
+      const token = localStorage.getItem("securevault_token");
       const res = await fetch(`/api/cards/${id}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
@@ -142,6 +209,21 @@ export default function PaymentCardsPage() {
     setModalOpen(false);
     setEditingId(null);
   };
+
+  // Skeleton Loader Component for Cards
+  const CardSkeletonLoader = () => (
+    <div className="rounded-xl bg-gradient-to-br from-slate-800 to-slate-900 p-5 animate-pulse">
+      <div className="space-y-4">
+        <div className="h-3 w-1/3 rounded bg-slate-700"></div>
+        <div className="h-6 w-2/3 rounded bg-slate-700"></div>
+        <div className="h-8 w-full rounded bg-slate-700"></div>
+        <div className="flex justify-between pt-4">
+          <div className="h-8 w-12 rounded bg-slate-700"></div>
+          <div className="h-8 w-12 rounded bg-slate-700"></div>
+        </div>
+      </div>
+    </div>
+  );
 
   if (isLoading) {
     return (
@@ -204,7 +286,13 @@ export default function PaymentCardsPage() {
         </button>
       </div>
 
-      {cards.length === 0 ? (
+      {loadingData ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 pb-24">
+          <CardSkeletonLoader />
+          <CardSkeletonLoader />
+          <CardSkeletonLoader />
+        </div>
+      ) : cards.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/50 py-16 text-center dark:border-slate-600 dark:bg-slate-800/30">
           <CreditCard className="mx-auto h-12 w-12 text-slate-300 dark:text-slate-600" />
           <p className="mt-4 text-slate-500 dark:text-slate-400">
@@ -305,6 +393,100 @@ export default function PaymentCardsPage() {
           ))}
         </div>
       )}
+
+      <AnimatePresence>
+        {masterKeyModalOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+            onClick={() => {
+              setMasterKeyModalOpen(false);
+              setMasterKeyInput("");
+              setMasterKeyError("");
+              setPendingCardId(null);
+            }}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-700 dark:bg-slate-800"
+            >
+              <div className="mb-4 flex justify-center">
+                <div className="rounded-full bg-primary-100 p-3 dark:bg-primary-900/50">
+                  <Lock className="h-6 w-6 text-primary-600 dark:text-primary-400" />
+                </div>
+              </div>
+              <h2 className="mb-2 text-center text-lg font-semibold text-slate-800 dark:text-slate-100">
+                Verify Master Code
+              </h2>
+              <p className="mb-4 text-center text-sm text-slate-600 dark:text-slate-400">
+                Enter your 6-digit master code to view card details.
+              </p>
+
+              <input
+                type={showMasterCode ? "text" : "password"}
+                value={masterKeyInput}
+                onChange={(e) => setMasterKeyInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                onKeyPress={(e) => {
+                  if (e.key === "Enter") {
+                    handleVerifyMasterKey();
+                  }
+                }}
+                placeholder="000000"
+                maxLength={6}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-center font-mono text-lg letter-spacing-wider text-slate-800 placeholder-slate-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-slate-700/50 dark:text-slate-200"
+                autoFocus
+              />
+
+              <div className="mt-2 flex justify-end">
+                <button
+                  onClick={() => setShowMasterCode(!showMasterCode)}
+                  className="flex items-center gap-1 rounded text-xs font-medium text-primary-600 hover:text-primary-700 dark:text-primary-400"
+                >
+                  {showMasterCode ? (
+                    <>
+                      <EyeOff className="h-3.5 w-3.5" />
+                      Hide
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="h-3.5 w-3.5" />
+                      Show
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {masterKeyError && (
+                <p className="mt-2 text-sm text-red-600 dark:text-red-400">
+                  {masterKeyError}
+                </p>
+              )}
+
+              <div className="mt-6 flex gap-3">
+                <button
+                  onClick={() => {
+                    setMasterKeyModalOpen(false);
+                    setMasterKeyInput("");
+                    setMasterKeyError("");
+                    setPendingCardId(null);
+                  }}
+                  className="flex-1 rounded-lg border border-slate-200 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleVerifyMasterKey}
+                  className="flex-1 rounded-lg bg-primary-600 py-2.5 text-sm font-medium text-white transition hover:bg-primary-700"
+                >
+                  Verify
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {modalOpen && (

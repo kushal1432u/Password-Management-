@@ -11,8 +11,13 @@ export async function GET(req: NextRequest) {
   }
   try {
     await connectDB();
-    const cards = await Card.find({ userId }).sort({ updatedAt: -1 });
-    const decrypted = cards.map((card) => ({
+    const cards = await Card.find({ userId })
+      .sort({ updatedAt: -1 })
+      .limit(100)
+      .lean()
+      .exec();
+    
+    const decrypted = cards.map((card: any) => ({
       id: card._id.toString(),
       cardHolder: card.cardHolder,
       cardNumber: decryptPassword(card.cardNumberEncrypted),
@@ -21,6 +26,7 @@ export async function GET(req: NextRequest) {
       createdAt: card.createdAt,
       updatedAt: card.updatedAt,
     }));
+    
     return NextResponse.json(decrypted);
   } catch (e) {
     console.error(e);

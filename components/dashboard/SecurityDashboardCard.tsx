@@ -5,22 +5,25 @@ import { motion } from "framer-motion";
 import { Shield, Key, RefreshCw, AlertTriangle, CheckCircle } from "lucide-react";
 import Link from "next/link";
 
-const STORAGE_KEY = "securevault_data";
-
 type VaultItem = {
   id: string;
-  websiteName: string;
-  websiteUrl?: string;
+  type: string;
+  title: string;
   username: string;
   password: string;
-  notes?: string;
 };
 
-function loadVaultData(): VaultItem[] {
+async function loadVaultData(): Promise<VaultItem[]> {
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      return JSON.parse(stored);
+    const token = localStorage.getItem("securevault_token");
+    if (!token) return [];
+
+    const res = await fetch("/api/vault", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      return data.filter((item: any) => item.type === "password");
     }
   } catch (error) {
     console.error("Failed to load vault data:", error);
@@ -61,9 +64,9 @@ export function SecurityDashboardCard() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const updateStats = () => {
-      const vaultData = loadVaultData();
-      
+    const updateStats = async () => {
+      const vaultData = await loadVaultData();
+
       const total = vaultData.length;
       const weak = vaultData.filter((item) => isWeakPassword(item.password)).length;
       const reused = findReusedPasswords(vaultData);
@@ -75,14 +78,12 @@ export function SecurityDashboardCard() {
       setSecurityScore(score);
       setLoading(false);
     };
-    
+
     updateStats();
-    
-    window.addEventListener("storage", updateStats);
-    const interval = setInterval(updateStats, 2000);
-    
+
+    const interval = setInterval(updateStats, 3000);
+
     return () => {
-      window.removeEventListener("storage", updateStats);
       clearInterval(interval);
     };
   }, []);

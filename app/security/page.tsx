@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Shield, Key, AlertTriangle, CheckCircle } from "lucide-react";
+import { useAuth } from "@/components/auth/AuthProvider";
 
 const STORAGE_KEY = "securevault_data";
 
@@ -53,9 +55,18 @@ function calculateSecurityScore(total: number, weak: number, reused: number): nu
 }
 
 export default function SecurityCenterPage() {
+  const router = useRouter();
+  const { isAuthenticated, isLoading } = useAuth();
   const [totalPasswords, setTotalPasswords] = useState(0);
   const [weakPasswordCount, setWeakPasswordCount] = useState(0);
   const [reusedPasswordCount, setReusedPasswordCount] = useState(0);
+
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      router.replace("/login");
+    }
+  }, [isAuthenticated, isLoading, router]);
   const [securityScore, setSecurityScore] = useState(100);
 
   useEffect(() => {

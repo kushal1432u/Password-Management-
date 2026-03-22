@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Plus, Search, X, KeyRound } from "lucide-react";
 import { VaultCard, type VaultCardItem } from "@/components/vault/VaultCard";
@@ -15,19 +16,33 @@ type VaultEntry = {
 };
 
 export default function VaultPage() {
+  const router = useRouter();
   const { isAuthenticated, isLoading } = useAuth();
   const [items, setItems] = useState<VaultCardItem[]>([]);
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [loadingData, setLoadingData] = useState(true); // Separate loading state for vault data
   const [editingItem, setEditingItem] = useState<VaultCardItem | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
 
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      router.replace("/login");
+    }
+  }, [isAuthenticated, isLoading, router]);
+
   const fetchVault = useCallback(async () => {
+    setLoadingData(true);
     try {
-      const token = localStorage.getItem("token");
+      const token = localStorage.getItem("securevault_token");
+      if (!token) return;
+      
       const res = await fetch("/api/vault", {
         headers: { Authorization: `Bearer ${token}` },
+        // Add priority for faster fetching
+        priority: "high" as RequestInit["priority"],
       });
       if (res.ok) {
         const data = await res.json();
@@ -35,15 +50,17 @@ export default function VaultPage() {
       }
     } catch (error) {
       console.error("Failed to fetch vault:", error);
+    } finally {
+      setLoadingData(false);
     }
   }, []);
 
   useEffect(() => {
-    if (isAuthenticated) {
+    if (isAuthenticated && !isLoading) {
       fetchVault();
       setIsLoaded(true);
     }
-  }, [isAuthenticated, fetchVault]);
+  }, [isAuthenticated, isLoading, fetchVault]);
 
   const handleCopy = useCallback((text: string) => {
     navigator.clipboard.writeText(text);
@@ -92,16 +109,31 @@ export default function VaultPage() {
       i.username.toLowerCase().includes(search.toLowerCase())
   );
 
+  // Skeleton Loader Component
+  const SkeletonCard = () => (
+    <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-700 dark:bg-slate-800">
+      <div className="animate-pulse space-y-4">
+        <div className="h-6 w-2/3 rounded-lg bg-slate-200 dark:bg-slate-700"></div>
+        <div className="h-4 w-full rounded-lg bg-slate-200 dark:bg-slate-700"></div>
+        <div className="h-4 w-4/5 rounded-lg bg-slate-200 dark:bg-slate-700"></div>
+        <div className="flex gap-2 pt-2">
+          <div className="h-8 w-8 rounded-lg bg-slate-200 dark:bg-slate-700"></div>
+          <div className="h-8 w-8 rounded-lg bg-slate-200 dark:bg-slate-700"></div>
+        </div>
+      </div>
+    </div>
+  );
+
   const handleSave = async (entry: VaultEntry) => {
     try {
-      const token = localStorage.getItem("token");
+      const token = localStorage.getItem("securevault_token");
       const res = await fetch("/api/vault", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(entry),
+        body: JSON.stringify({ ...entry, type: "password" }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -115,7 +147,7 @@ export default function VaultPage() {
 
   const handleDelete = async (id: string) => {
     try {
-      const token = localStorage.getItem("token");
+      const token = localStorage.getItem("securevault_token");
       const res = await fetch(`/api/vault/${id}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
@@ -139,14 +171,14 @@ export default function VaultPage() {
   const handleUpdate = async (entry: VaultEntry) => {
     if (!editingItem) return;
     try {
-      const token = localStorage.getItem("token");
+      const token = localStorage.getItem("securevault_token");
       const res = await fetch(`/api/vault/${editingItem.id}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(entry),
+        body: JSON.stringify({ ...entry, type: "password" }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -203,30 +235,39 @@ export default function VaultPage() {
         transition={{ delay: 0.1 }}
         className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6"
       >
-        {filtered.map((item) => (
-          <VaultCard
-            key={item.id}
-            item={item}
-            onDelete={handleDelete}
-            onCopy={handleCopy}
-            onEdit={handleEdit}
-          />
-        ))}
+        {loadingData ? (
+          // Show skeleton loaders while fetching
+          <>
+            <SkeletonCard />
+            <SkeletonCard />
+            <SkeletonCard />
+          </>
+        ) : filtered.length > 0 ? (
+          // Show actual vault items
+          filtered.map((item) => (
+            <VaultCard
+              key={item.id}
+              item={item}
+              onDelete={handleDelete}
+              onCopy={handleCopy}
+              onEdit={handleEdit}
+            />
+          ))
+        ) : (
+          // Show empty state
+          <div className="col-span-full rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/50 py-16 text-center dark:border-slate-600 dark:bg-slate-800/30">
+            <p className="text-slate-500 dark:text-slate-400">
+              No passwords match your search, or vault is empty.
+            </p>
+            <button
+              onClick={() => setModalOpen(true)}
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-primary-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-700"
+            >
+              <Plus className="h-4 w-4" /> Add password
+            </button>
+          </div>
+        )}
       </motion.div>
-
-      {filtered.length === 0 && (
-        <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/50 py-16 text-center dark:border-slate-600 dark:bg-slate-800/30">
-          <p className="text-slate-500 dark:text-slate-400">
-            No passwords match your search, or vault is empty.
-          </p>
-          <button
-            onClick={() => setModalOpen(true)}
-            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-primary-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-700"
-          >
-            <Plus className="h-4 w-4" /> Add password
-          </button>
-        </div>
-      )}
 
       <motion.button
         initial={{ scale: 0 }}

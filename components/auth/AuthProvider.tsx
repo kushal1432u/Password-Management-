@@ -34,16 +34,46 @@ function safeJsonParse<T>(value: string): T | null {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [token, setToken] = useState<string | null>(null);
-  const [user, setUser] = useState<AuthUser>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  // Initialize from localStorage early to avoid slow loading
+  const getInitialState = () => {
+    if (typeof window === "undefined") return { token: null, user: null };
+    try {
+      const storedToken = localStorage.getItem(TOKEN_KEY);
+      const storedEmail = localStorage.getItem(EMAIL_KEY);
+      return {
+        token: storedToken,
+        user: storedEmail ? { email: storedEmail } : null,
+      };
+    } catch {
+      return { token: null, user: null };
+    }
+  };
+
+  const initialState = getInitialState();
+  const [token, setToken] = useState<string | null>(initialState.token);
+  const [user, setUser] = useState<AuthUser>(initialState.user);
+  const [isLoading, setIsLoading] = useState(!initialState.token);
 
   useEffect(() => {
-    const storedToken = localStorage.getItem(TOKEN_KEY);
-    const storedEmail = localStorage.getItem(EMAIL_KEY);
-    if (storedToken) setToken(storedToken);
-    if (storedEmail) setUser({ email: storedEmail });
-    setIsLoading(false);
+    // Double-check localStorage in case of race conditions
+    // Set a timeout to prevent infinite loading state
+    const timer = setTimeout(() => {
+      try {
+        const storedToken = localStorage.getItem(TOKEN_KEY);
+        const storedEmail = localStorage.getItem(EMAIL_KEY);
+        if (storedToken && storedToken !== token) {
+          setToken(storedToken);
+        }
+        if (storedEmail && storedEmail !== user?.email) {
+          setUser({ email: storedEmail });
+        }
+      } catch {
+        // Silently fail
+      }
+      setIsLoading(false);
+    }, 100); // Small delay to allow hydration
+
+    return () => clearTimeout(timer);
   }, []);
 
   const persist = (nextToken: string, email: string) => {

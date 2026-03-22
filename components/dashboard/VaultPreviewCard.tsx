@@ -6,8 +6,6 @@ import { Vault, Copy, Eye, EyeOff, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { Favicon } from "@/components/vault/Favicon";
 
-const STORAGE_KEY = "securevault_data";
-
 type VaultItem = {
   id: string;
   websiteName: string;
@@ -16,18 +14,6 @@ type VaultItem = {
   password: string;
   notes?: string;
 };
-
-function loadVaultData(): VaultItem[] {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      return JSON.parse(stored);
-    }
-  } catch (error) {
-    console.error("Failed to load vault data:", error);
-  }
-  return [];
-}
 
 function VaultItemRow({
   name,
@@ -87,18 +73,39 @@ export function VaultPreviewCard() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const loadData = () => {
-      setItems(loadVaultData());
-      setLoading(false);
+    const loadData = async () => {
+      try {
+        const token = localStorage.getItem("securevault_token");
+        if (!token) {
+          setLoading(false);
+          return;
+        }
+        const res = await fetch("/api/vault", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const vaultItems = data
+            .filter((item: any) => item.type === "password")
+            .map((item: any) => ({
+              id: item.id,
+              websiteName: item.title,
+              username: item.username,
+              password: item.password,
+            }));
+          setItems(vaultItems);
+        }
+      } catch (error) {
+        console.error("Failed to load vault data:", error);
+      } finally {
+        setLoading(false);
+      }
     };
-    
+
     loadData();
-    
-    window.addEventListener("storage", loadData);
-    const interval = setInterval(loadData, 2000);
-    
+    const interval = setInterval(loadData, 3000);
+
     return () => {
-      window.removeEventListener("storage", loadData);
       clearInterval(interval);
     };
   }, []);

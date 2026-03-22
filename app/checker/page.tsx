@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { ShieldCheck, AlertCircle } from "lucide-react";
+import { useAuth } from "@/components/auth/AuthProvider";
 import {
   checkPasswordStrength,
   estimateCrackTime,
@@ -36,9 +38,18 @@ const strengthConfig: Record<
 };
 
 export default function CheckerPage() {
+  const router = useRouter();
+  const { isAuthenticated, isLoading } = useAuth();
   const [password, setPassword] = useState("");
   const result = checkPasswordStrength(password);
   const config = strengthConfig[result.level];
+
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      router.replace("/login");
+    }
+  }, [isAuthenticated, isLoading, router]);
 
   return (
     <div className="mx-auto max-w-xl space-y-8">
